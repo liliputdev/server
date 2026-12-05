@@ -84,6 +84,69 @@ router.get(
 
 // Admin: Create service
 
+
+// Admin: Create service
+router.post(
+  "/",
+  requireAuth,
+  requireRole("admin"),
+  async (req, res) => {
+    try {
+      const {
+        name,
+        description,
+        category,
+        price,
+        duration,
+        image
+      } = req.body;
+
+      if (
+        typeof name !== "string" ||
+        !name.trim() ||
+        typeof description !== "string" ||
+        !description.trim() ||
+        typeof category !== "string" ||
+        !category.trim() ||
+        !Number.isFinite(price) ||
+        price <= 0 ||
+        !Number.isInteger(duration) ||
+        duration < 1 ||
+        (image !== undefined && typeof image !== "string")
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please provide valid service details"
+        });
+      }
+
+      const service = await Service.create({
+        name: name.trim(),
+        description: description.trim(),
+        category: category.trim(),
+        price,
+        duration,
+        image: image?.trim() || "",
+        isActive: true
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: "Service created successfully",
+        service
+      });
+    } catch (error) {
+      console.error("Create service error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to create service"
+      });
+    }
+  }
+);
+
+
 // Public: Get one active service
 router.get("/:id", async (req, res) => {
   try {
