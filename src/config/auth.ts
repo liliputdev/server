@@ -4,11 +4,16 @@ import { betterAuth } from "better-auth";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 
-
 const databaseUrl = process.env.DATABASE_URL;
+const googleClientId = process.env.GOOGLE_CLIENT_ID;
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
 if (!databaseUrl) {
   throw new Error("DATABASE_URL is missing");
+}
+
+if (!googleClientId || !googleClientSecret) {
+  throw new Error("Google OAuth credentials are missing");
 }
 
 const client = new MongoClient(databaseUrl);
@@ -22,11 +27,19 @@ export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET,
 
   trustedOrigins: [
-    process.env.CLIENT_URL || "http://localhost:3000"
+    process.env.CLIENT_URL || "http://localhost:3000",
   ],
 
   emailAndPassword: {
-    enabled: true
+    enabled: true,
+  },
+
+  socialProviders: {
+    google: {
+      clientId: googleClientId,
+      clientSecret: googleClientSecret,
+      prompt: "select_account",
+    },
   },
 
   user: {
@@ -35,8 +48,8 @@ export const auth = betterAuth({
         type: "string",
         required: false,
         defaultValue: "customer",
-        input: false
-      }
-    }
-  }
+        input: false,
+      },
+    },
+  },
 });
