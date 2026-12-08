@@ -14,17 +14,31 @@ import serviceRoutes from "./routes/service.routes.js";
 import appointmentRoutes from "./routes/appointment.routes.js";
 import { auth } from "./config/auth.js";
 import healthRoutes from "./routes/health.routes.js";
+import mongoose from "mongoose";
 
 const app = express();
 
 app.use(helmet());
 
+
+const allowedOrigins = [
+  "http://localhost:3000",
+  "https://salonbook-kohl.vercel.app",
+];
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:3000",
-    credentials: true
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true,
   })
 );
+
 
 // Any authenticated user
 app.get("/api/me", requireAuth, (req, res) => {
@@ -64,7 +78,8 @@ app.use(express.urlencoded({ extended: true }));
 app.get("/", (_req, res) => {
   res.json({
     success: true,
-    message: "Welcome to SalonBook API"
+    message: "Welcome to SalonBook API",
+    databaseState: mongoose.connection.readyState,
   });
 });
 
