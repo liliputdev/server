@@ -15,6 +15,7 @@ import appointmentRoutes from "./routes/appointment.routes.js";
 import { auth } from "./config/auth.js";
 import healthRoutes from "./routes/health.routes.js";
 import mongoose from "mongoose";
+import connectDB from "./config/db.js";
 
 const app = express();
 
@@ -74,6 +75,21 @@ app.post(
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Ensure MongoDB is connected before database-dependent requests.
+app.use(async (_req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("Database middleware error:", error);
+
+    res.status(503).json({
+      success: false,
+      message: "Database connection unavailable",
+    });
+  }
+});
 
 app.get("/", (_req, res) => {
   res.json({

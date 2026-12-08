@@ -1,21 +1,38 @@
 
 import mongoose from "mongoose";
 
-const connectDB = async (): Promise<void> => {
-  try {
-    const databaseUrl = process.env.DATABASE_URL;
+let connectionPromise: Promise<typeof mongoose> | null = null;
 
-    if (!databaseUrl) {
-      throw new Error("DATABASE_URL is missing");
-    }
+const connectDB = async (): Promise<typeof mongoose> => {
+  const databaseUrl = process.env.DATABASE_URL;
 
-    await mongoose.connect(databaseUrl);
-
-    console.log("MongoDB connected successfully");
-  } catch (error) {
-    console.error("MongoDB connection failed:", error);
-    process.exit(1);
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL is missing");
   }
+
+  // Reuse an existing connection.
+  if (mongoose.connection.readyState === 1) {
+    return mongoose;
+  }
+
+  // Reuse an ongoing connection attempt.
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(databaseUrl, {
+        serverSelectionTimeoutMS: 15000,
+      })
+      .then(() => {
+        console.log("MongoDB connected successfully");
+        return mongoose;
+      })
+      .catch((error) => {
+        connectionPromise = null;
+        console.error("MongoDB connection failed:", error);
+        throw error;
+      });
+  }
+
+  return connectionPromise;
 };
 
 export default connectDB;
