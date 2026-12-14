@@ -1,6 +1,7 @@
 
 import "dotenv/config";
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware, APIError } from "better-auth/api";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
@@ -23,9 +24,7 @@ const db = client.db("salonbook");
 export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
 
-  plugins: [
-    jwt()
-  ],
+  plugins: [jwt()],
 
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:5000",
 
@@ -35,8 +34,35 @@ export const auth = betterAuth({
     process.env.CLIENT_URL || "http://localhost:3000",
   ],
 
+  // Server-side password complexity validation
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-up/email") {
+        return;
+      }
+
+      const password = ctx.body?.password;
+
+      if (
+        typeof password !== "string" ||
+        password.length < 8 ||
+        password.length > 128 ||
+        !/[A-Z]/.test(password) ||
+        !/[a-z]/.test(password) ||
+        !/[0-9]/.test(password)
+      ) {
+        throw new APIError("BAD_REQUEST", {
+          message:
+            "Password must be 8–128 characters and contain uppercase, lowercase, and a number.",
+        });
+      }
+    }),
+  },
+
   emailAndPassword: {
     enabled: true,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
   },
 
   socialProviders: {
