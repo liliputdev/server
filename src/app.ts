@@ -16,11 +16,11 @@ import { auth } from "./config/auth.js";
 import healthRoutes from "./routes/health.routes.js";
 import mongoose from "mongoose";
 import connectDB from "./config/db.js";
+import uploadRoutes from "./routes/upload.routes.js";
 
 const app = express();
 
 app.use(helmet());
-
 
 const allowedOrigins = [
   "http://localhost:3000",
@@ -103,6 +103,7 @@ app.use("/api/health", healthRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/transactions", transactionRoutes);
 app.use("/api/services", serviceRoutes);
+app.use("/api/uploads", uploadRoutes);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/admin", adminRoutes);
