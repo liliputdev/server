@@ -5,7 +5,7 @@ import { ObjectId } from "mongodb";
 
 import {
   requireAuth,
-  requireRole
+  requireRole,
 } from "../middlewares/auth.middleware.js";
 
 const router = Router();
@@ -23,6 +23,8 @@ const getUserCollection = () => {
       name?: string;
       email?: string;
       role?: string;
+      phoneNumber?: string;
+      image?: string;
       banned?: boolean;
       createdAt?: Date;
     }>("user");
@@ -40,7 +42,7 @@ router.get("/me", requireAuth, async (req, res) => {
     if (!ObjectId.isValid(userId)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid user ID"
+        message: "Invalid user ID",
       });
     }
 
@@ -51,16 +53,18 @@ router.get("/me", requireAuth, async (req, res) => {
           name: 1,
           email: 1,
           role: 1,
+          phoneNumber: 1,
+          image: 1,
           banned: 1,
-          createdAt: 1
-        }
+          createdAt: 1,
+        },
       }
     );
 
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: "User not found"
+        message: "User not found",
       });
     }
 
@@ -68,19 +72,21 @@ router.get("/me", requireAuth, async (req, res) => {
       success: true,
       user: {
         id: user._id.toString(),
-        name: user.name,
-        email: user.email,
+        name: user.name || "",
+        email: user.email || "",
         role: user.role || "customer",
+        phoneNumber: user.phoneNumber || "",
+        image: user.image || "",
         isBlocked: user.banned ?? false,
-        createdAt: user.createdAt
-      }
+        createdAt: user.createdAt,
+      },
     });
   } catch (error) {
     console.error("Get own profile error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Failed to retrieve profile"
+      message: "Failed to retrieve profile",
     });
   }
 });
@@ -89,48 +95,65 @@ router.get("/me", requireAuth, async (req, res) => {
 router.patch("/me", requireAuth, async (req, res) => {
   try {
     const userId = res.locals.user.id;
-    const { name } = req.body;
+    const { name, phoneNumber } = req.body;
+
+    if (!ObjectId.isValid(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user ID",
+      });
+    }
 
     if (typeof name !== "string" || !name.trim()) {
       return res.status(400).json({
         success: false,
-        message: "A valid name is required"
+        message: "A valid name is required",
       });
     }
 
     if (name.trim().length > 100) {
       return res.status(400).json({
         success: false,
-        message: "Name cannot exceed 100 characters"
+        message: "Name cannot exceed 100 characters",
       });
     }
 
-    if (!ObjectId.isValid(userId)) {
+    if (
+      typeof phoneNumber !== "string" ||
+      !/^\+?[0-9\s()-]{7,20}$/.test(phoneNumber.trim())
+    ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid user ID"
+        message: "Please provide a valid phone number",
       });
     }
 
     const result = await getUserCollection().findOneAndUpdate(
       { _id: new ObjectId(userId) },
-      { $set: { name: name.trim() } },
+      {
+        $set: {
+          name: name.trim(),
+          phoneNumber: phoneNumber.trim(),
+        },
+      },
       {
         returnDocument: "after",
         projection: {
           name: 1,
           email: 1,
           role: 1,
+          phoneNumber: 1,
+          image: 1,
           banned: 1,
-          createdAt: 1
-        }
+          createdAt: 1,
+        },
       }
     );
 
     if (!result) {
       return res.status(404).json({
         success: false,
-        message: "User not found"
+        message: "User not found",
       });
     }
 
@@ -139,19 +162,21 @@ router.patch("/me", requireAuth, async (req, res) => {
       message: "Profile updated successfully",
       user: {
         id: result._id.toString(),
-        name: result.name,
-        email: result.email,
+        name: result.name || "",
+        email: result.email || "",
         role: result.role || "customer",
+        phoneNumber: result.phoneNumber || "",
+        image: result.image || "",
         isBlocked: result.banned ?? false,
-        createdAt: result.createdAt
-      }
+        createdAt: result.createdAt,
+      },
     });
   } catch (error) {
     console.error("Update own profile error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Failed to update profile"
+      message: "Failed to update profile",
     });
   }
 });
@@ -180,7 +205,8 @@ router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
 
       filter.$or = [
         { name: searchRegex },
-        { email: searchRegex }
+        { email: searchRegex },
+        { phoneNumber: searchRegex },
       ];
     }
 
@@ -190,8 +216,10 @@ router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
         name: 1,
         email: 1,
         role: 1,
+        phoneNumber: 1,
+        image: 1,
         banned: 1,
-        createdAt: 1
+        createdAt: 1,
       })
       .sort({ createdAt: -1 })
       .toArray();
@@ -201,19 +229,21 @@ router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
       count: users.length,
       users: users.map((user) => ({
         id: user._id.toString(),
-        name: user.name,
-        email: user.email,
+        name: user.name || "",
+        email: user.email || "",
         role: user.role || "customer",
+        phoneNumber: user.phoneNumber || "",
+        image: user.image || "",
         isBlocked: user.banned ?? false,
-        createdAt: user.createdAt
-      }))
+        createdAt: user.createdAt,
+      })),
     });
   } catch (error) {
     console.error("Get users error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Failed to retrieve users"
+      message: "Failed to retrieve users",
     });
   }
 });
@@ -226,7 +256,7 @@ router.get("/:id", requireAuth, requireRole("admin"), async (req, res) => {
     if (typeof id !== "string" || !ObjectId.isValid(id)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid user ID"
+        message: "Invalid user ID",
       });
     }
 
@@ -237,16 +267,18 @@ router.get("/:id", requireAuth, requireRole("admin"), async (req, res) => {
           name: 1,
           email: 1,
           role: 1,
+          phoneNumber: 1,
+          image: 1,
           banned: 1,
-          createdAt: 1
-        }
+          createdAt: 1,
+        },
       }
     );
 
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: "User not found"
+        message: "User not found",
       });
     }
 
@@ -254,24 +286,29 @@ router.get("/:id", requireAuth, requireRole("admin"), async (req, res) => {
       success: true,
       user: {
         id: user._id.toString(),
-        name: user.name,
-        email: user.email,
+        name: user.name || "",
+        email: user.email || "",
         role: user.role || "customer",
+        phoneNumber: user.phoneNumber || "",
+        image: user.image || "",
         isBlocked: user.banned ?? false,
-        createdAt: user.createdAt
-      }
+        createdAt: user.createdAt,
+      },
     });
   } catch (error) {
     console.error("Get user error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "Failed to retrieve user"
+      message: "Failed to retrieve user",
     });
   }
 });
 
-// BLOCK customer
+// ==========================================
+// BLOCK CUSTOMER
+// ==========================================
+
 router.patch(
   "/:id/block",
   requireAuth,
@@ -283,7 +320,7 @@ router.patch(
       if (typeof id !== "string" || !ObjectId.isValid(id)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid user ID"
+          message: "Invalid user ID",
         });
       }
 
@@ -294,21 +331,21 @@ router.patch(
       if (!user) {
         return res.status(404).json({
           success: false,
-          message: "User not found"
+          message: "User not found",
         });
       }
 
       if (user.role === "admin") {
         return res.status(403).json({
           success: false,
-          message: "Admin accounts cannot be blocked"
+          message: "Admin accounts cannot be blocked",
         });
       }
 
       if (user.banned === true) {
         return res.status(200).json({
           success: true,
-          message: "User is already blocked"
+          message: "User is already blocked",
         });
       }
 
@@ -319,20 +356,23 @@ router.patch(
 
       return res.status(200).json({
         success: true,
-        message: "User blocked successfully"
+        message: "User blocked successfully",
       });
     } catch (error) {
       console.error("Block user error:", error);
 
       return res.status(500).json({
         success: false,
-        message: "Failed to block user"
+        message: "Failed to block user",
       });
     }
   }
 );
 
-// UNBLOCK customer
+// ==========================================
+// UNBLOCK CUSTOMER
+// ==========================================
+
 router.patch(
   "/:id/unblock",
   requireAuth,
@@ -344,7 +384,7 @@ router.patch(
       if (typeof id !== "string" || !ObjectId.isValid(id)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid user ID"
+          message: "Invalid user ID",
         });
       }
 
@@ -355,21 +395,21 @@ router.patch(
       if (!user) {
         return res.status(404).json({
           success: false,
-          message: "User not found"
+          message: "User not found",
         });
       }
 
       if (user.role === "admin") {
         return res.status(403).json({
           success: false,
-          message: "Admin accounts cannot be unblocked"
+          message: "Admin accounts cannot be unblocked",
         });
       }
 
       if (user.banned !== true) {
         return res.status(200).json({
           success: true,
-          message: "User is not blocked"
+          message: "User is not blocked",
         });
       }
 
@@ -380,14 +420,14 @@ router.patch(
 
       return res.status(200).json({
         success: true,
-        message: "User unblocked successfully"
+        message: "User unblocked successfully",
       });
     } catch (error) {
       console.error("Unblock user error:", error);
 
       return res.status(500).json({
         success: false,
-        message: "Failed to unblock user"
+        message: "Failed to unblock user",
       });
     }
   }
