@@ -34,7 +34,6 @@ export const auth = betterAuth({
     process.env.CLIENT_URL || "http://localhost:3000",
   ],
 
-  // Server-side password complexity validation
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/sign-up/email") {
@@ -42,6 +41,7 @@ export const auth = betterAuth({
       }
 
       const password = ctx.body?.password;
+      const phoneNumber = ctx.body?.phoneNumber;
 
       if (
         typeof password !== "string" ||
@@ -54,6 +54,15 @@ export const auth = betterAuth({
         throw new APIError("BAD_REQUEST", {
           message:
             "Password must be 8–128 characters and contain uppercase, lowercase, and a number.",
+        });
+      }
+
+      if (
+        typeof phoneNumber !== "string" ||
+        !/^\+?[0-9\s()-]{7,20}$/.test(phoneNumber.trim())
+      ) {
+        throw new APIError("BAD_REQUEST", {
+          message: "Please provide a valid phone number.",
         });
       }
     }),
@@ -80,6 +89,11 @@ export const auth = betterAuth({
         required: false,
         defaultValue: "customer",
         input: false,
+      },
+      phoneNumber: {
+        type: "string",
+        required: false,
+        input: true,
       },
     },
   },
