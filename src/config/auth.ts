@@ -3,6 +3,7 @@ import "dotenv/config";
 import { betterAuth } from "better-auth";
 import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
+import { jwt } from "better-auth/plugins";
 
 const databaseUrl = process.env.DATABASE_URL;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -21,6 +22,10 @@ const db = client.db("salonbook");
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
+
+  plugins: [
+    jwt()
+  ],
 
   baseURL: process.env.BETTER_AUTH_URL || "http://localhost:5000",
 
