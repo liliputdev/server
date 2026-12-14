@@ -74,6 +74,14 @@ export const auth = betterAuth({
     maxPasswordLength: 128,
   },
 
+  account: {
+  accountLinking: {
+    enabled: true,
+    trustedProviders: ["google"],
+     requireLocalEmailVerified: true,
+  },
+},
+
   socialProviders: {
     google: {
       clientId: googleClientId,
