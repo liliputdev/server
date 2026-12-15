@@ -1,10 +1,8 @@
 
-import { Router } from "express";
-import type { Request, Response } from "express";
+import { Router, Request, Response } from "express";
 import Stripe from "stripe";
 import mongoose from "mongoose";
 
-import connectDB from "../config/db.js";
 import Appointment from "../models/appointment.model.js";
 import Transaction from "../models/transaction.model.js";
 import { stripe } from "../config/stripe.js";
@@ -16,10 +14,7 @@ import {
 
 const router = Router();
 
-// ==========================================
-// CUSTOMER: CREATE OR REUSE CHECKOUT SESSION
-// ==========================================
-
+// Customer: Create or reuse Stripe Checkout Session
 router.post(
   "/checkout-session",
   requireAuth,
@@ -80,11 +75,12 @@ router.post(
           });
         }
 
-        // Expired sessions can safely be replaced.
+        // An expired session can safely be replaced.
         if (existingSession.status === "expired") {
           existingTransaction.status = "failed";
           await existingTransaction.save();
         } else {
+          // A completed session may still be processing payment.
           return res.status(409).json({
             success: false,
             message:
@@ -123,11 +119,10 @@ router.post(
         });
       }
 
-      // Create Stripe Checkout session.
+      // Create a new Stripe Checkout session.
       newCheckoutSession =
         await stripe.checkout.sessions.create({
           mode: "payment",
-
           line_items: [
             {
               price_data: {
@@ -140,15 +135,12 @@ router.post(
               quantity: 1
             }
           ],
-
           metadata: {
             appointmentId: appointment._id.toString(),
             customerId
           },
-
           success_url:
             `${clientUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
-
           cancel_url:
             `${clientUrl}/payment/cancel?appointmentId=${appointment._id}`
         });
@@ -164,7 +156,7 @@ router.post(
         });
       }
 
-      // Save transaction in MongoDB.
+      // Save the transaction in MongoDB.
       await Transaction.create({
         appointmentId: appointment._id,
         customerId,
@@ -183,7 +175,7 @@ router.post(
     } catch (error) {
       console.error("Stripe checkout error:", error);
 
-      // Expire an orphaned Stripe session if saving failed.
+      // Expire an orphaned Stripe session if database saving failed.
       if (newCheckoutSession?.status === "open") {
         try {
           await stripe.checkout.sessions.expire(
@@ -217,10 +209,7 @@ router.post(
   }
 );
 
-// ==========================================
-// STRIPE WEBHOOK HANDLER
-// ==========================================
-
+// Stripe Webhook Handler
 export const handleStripeWebhook = async (
   req: Request,
   res: Response
@@ -228,7 +217,6 @@ export const handleStripeWebhook = async (
   const signature = req.headers["stripe-signature"];
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
-  // Verify required webhook information.
   if (!signature || !webhookSecret) {
     return res.status(400).send(
       "Missing Stripe signature or webhook secret"
@@ -237,7 +225,6 @@ export const handleStripeWebhook = async (
 
   let event: Stripe.Event;
 
-  // Verify Stripe webhook signature.
   try {
     event = stripe.webhooks.constructEvent(
       req.body,
@@ -255,9 +242,6 @@ export const handleStripeWebhook = async (
     );
   }
 
-  console.log("Stripe webhook received:", event.type, event.id);
-
-  // Ignore events that are not relevant.
   if (event.type !== "checkout.session.completed") {
     return res.json({ received: true });
   }
@@ -265,12 +249,10 @@ export const handleStripeWebhook = async (
   const checkoutSession =
     event.data.object as Stripe.Checkout.Session;
 
-  // Only process successfully paid sessions.
   if (checkoutSession.payment_status !== "paid") {
     return res.json({ received: true });
   }
 
-  // Extract metadata.
   const appointmentId =
     checkoutSession.metadata?.appointmentId;
 
@@ -278,8 +260,6 @@ export const handleStripeWebhook = async (
     checkoutSession.metadata?.customerId;
 
   if (!appointmentId || !customerId) {
-    console.error("Missing appointment/customer metadata");
-
     return res.status(400).send(
       "Missing appointment metadata"
     );
@@ -293,7 +273,6 @@ export const handleStripeWebhook = async (
 
   const checkoutCurrency = checkoutSession.currency;
 
-  // Validate Checkout session.
   if (
     checkoutSession.mode !== "payment" ||
     typeof checkoutSession.amount_total !== "number" ||
@@ -304,35 +283,18 @@ export const handleStripeWebhook = async (
     );
   }
 
-  let dbSession: mongoose.ClientSession | undefined;
+  const dbSession = await mongoose.startSession();
 
   try {
-    // IMPORTANT:
-    // The webhook route is registered before the normal
-    // database connection middleware in app.ts.
-    // Therefore, connect to MongoDB explicitly here.
-    await connectDB();
-
-    console.log(
-      "MongoDB connected for Stripe webhook:",
-      checkoutSession.id
-    );
-
-    // Start MongoDB transaction only after connecting.
-    dbSession = await mongoose.startSession();
-
     await dbSession.withTransaction(async () => {
-      // Find matching transaction.
       const transaction = await Transaction.findOne({
         stripeSessionId: checkoutSession.id,
         appointmentId,
         customerId
-      }).session(dbSession!);
+      }).session(dbSession);
 
       if (!transaction) {
-        throw new Error(
-          `Transaction not found for Stripe session: ${checkoutSession.id}`
-        );
+        throw new Error("Transaction not found");
       }
 
       // Ignore already-processed successful payments.
@@ -340,21 +302,15 @@ export const handleStripeWebhook = async (
         transaction.stripeEventId === event.id ||
         transaction.status === "succeeded"
       ) {
-        console.log(
-          "Stripe payment already processed:",
-          checkoutSession.id
-        );
-
         return;
       }
 
       if (transaction.status !== "pending") {
         throw new Error(
-          `Transaction is not pending. Current status: ${transaction.status}`
+          "Transaction is not in pending status"
         );
       }
 
-      // Validate payment amount and currency.
       const expectedAmount = Math.round(
         transaction.amount * 100
       );
@@ -371,13 +327,12 @@ export const handleStripeWebhook = async (
         );
       }
 
-      // Find the corresponding appointment.
       const appointment = await Appointment.findOne({
         _id: appointmentId,
         customerId,
         status: "confirmed",
         paymentStatus: "unpaid"
-      }).session(dbSession!);
+      }).session(dbSession);
 
       if (!appointment) {
         throw new Error(
@@ -385,7 +340,6 @@ export const handleStripeWebhook = async (
         );
       }
 
-      // Validate appointment amount.
       if (
         Math.round(appointment.totalAmount * 100) !==
         expectedAmount
@@ -395,7 +349,6 @@ export const handleStripeWebhook = async (
         );
       }
 
-      // Mark transaction as successful.
       transaction.status = "succeeded";
       transaction.stripeEventId = event.id;
 
@@ -405,10 +358,9 @@ export const handleStripeWebhook = async (
           : undefined;
 
       await transaction.save({
-        session: dbSession!
+        session: dbSession
       });
 
-      // Mark appointment as paid.
       const appointmentUpdate =
         await Appointment.updateOne(
           {
@@ -423,7 +375,7 @@ export const handleStripeWebhook = async (
             }
           },
           {
-            session: dbSession!
+            session: dbSession
           }
         );
 
@@ -432,25 +384,14 @@ export const handleStripeWebhook = async (
           "Could not update appointment payment status"
         );
       }
-
-      console.log(
-        "Payment successfully processed:",
-        checkoutSession.id
-      );
     });
 
-    return res.json({
-      received: true
-    });
+    return res.json({ received: true });
 
   } catch (error) {
     console.error(
       "Stripe webhook processing error:",
-      {
-        eventId: event.id,
-        checkoutSessionId: checkoutSession.id,
-        error
-      }
+      error
     );
 
     return res.status(500).send(
@@ -458,9 +399,7 @@ export const handleStripeWebhook = async (
     );
 
   } finally {
-    if (dbSession) {
-      await dbSession.endSession();
-    }
+    await dbSession.endSession();
   }
 };
 
