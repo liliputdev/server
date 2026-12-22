@@ -23,9 +23,7 @@ import uploadRoutes from "./routes/upload.routes.js";
 
 const app = express();
 
-// ==========================================
 // SECURITY
-// ==========================================
 
 app.use(helmet());
 
@@ -47,9 +45,7 @@ app.use(
   })
 );
 
-// ==========================================
 // AUTHENTICATION
-// ==========================================
 
 app.get("/api/me", requireAuth, (_req, res) => {
   res.json({
@@ -73,9 +69,7 @@ app.get(
 // Better Auth must be mounted before express.json().
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
-// ==========================================
 // STRIPE WEBHOOK
-// ==========================================
 
 app.post(
   "/api/payments/webhook",
@@ -83,16 +77,12 @@ app.post(
   handleStripeWebhook
 );
 
-// ==========================================
 // BODY PARSERS
-// ==========================================
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// ==========================================
 // DATABASE CONNECTION
-// ==========================================
 
 app.use(async (_req, res, next) => {
   try {
@@ -108,9 +98,7 @@ app.use(async (_req, res, next) => {
   }
 });
 
-// ==========================================
 // API ROOT
-// ==========================================
 
 app.get("/", (_req, res) => {
   res.json({
@@ -120,9 +108,7 @@ app.get("/", (_req, res) => {
   });
 });
 
-// ==========================================
 // API ROUTES
-// ==========================================
 
 app.use("/api/health", healthRoutes);
 app.use("/api/users", userRoutes);
@@ -138,9 +124,7 @@ app.use("/api/appointments", appointmentRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/admin", adminRoutes);
 
-// ==========================================
 // 404 HANDLER
-// ==========================================
 
 app.use((_req, res) => {
   res.status(404).json({
